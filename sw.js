@@ -1,8 +1,9 @@
-const CACHE_NAME = "shoplist-v1";
+const CACHE_NAME = "shoplist-v2"; // bumped from v1
 const ASSETS = [
   "./",
   "./index.html",
-  "./manifest.webmanifest"
+  "./manifest.webmanifest",
+  "./fonts/"
 ];
 
 self.addEventListener("install", (event) => {
