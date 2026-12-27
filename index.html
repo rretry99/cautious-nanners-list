@@ -1,0 +1,1129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#f7f5f0" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="ShopList" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>Shopping List</title>
+  <style>
+    :root {
+      --bg: #f7f5f0;
+      --surface: #ffffff;
+      --text: #161616;
+      --muted: #767676;
+      --border: #d8d4cb;
+      --accent: #1d6f5c;
+      --accent-soft: #e4f1ed;
+      --toggle-on: #1d6f5c;
+      --toggle-off: #000000;
+      --chalk-line: #444444;
+      --danger: #b42318;
+      --line-unit: 0.2in; /* 5 lines per vertical CSS inch */
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141414;
+        --surface: #202020;
+        --text: #f2f2f2;
+        --muted: #9a9a9a;
+        --border: #333333;
+        --accent: #4cb89f;
+        --accent-soft: #1a2f2a;
+        --toggle-on: #4cb89f;
+        --toggle-off: #000000;
+        --chalk-line: #b5b5b5;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+
+    /* Optional list title bar */
+    .top-bar {
+      min-height: 0.26in;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .top-bar.empty {
+      display: none;
+    }
+
+    /* Sort cooldown indicator (subtle hairline) */
+    .sort-bar {
+      height: 2px;
+      width: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+    .sort-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 3s linear;
+    }
+    .sort-bar-fill.active {
+      width: 100%;
+    }
+
+    /* Scrollable split-edge list area */
+    .list-scroll {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 4px 0 16px;
+    }
+
+    .columns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: start;
+      width: 100%;
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .item-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      width: 100%;
+      min-height: var(--line-unit);
+      padding: 0 4px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .col-right .item-row {
+      flex-direction: row-reverse;
+    }
+
+    /* Chalk-mark toggle switch */
+    .toggle-btn {
+      flex: 0 0 28px;
+      height: var(--line-unit);
+      padding: 0;
+      margin: 0;
+      border: none;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      touch-action: manipulation;
+    }
+
+    .toggle-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .chalk-track {
+      width: 24px;
+      height: 2px;
+      border-radius: 2px;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--chalk-line) 0px,
+        var(--chalk-line) 5px,
+        transparent 5px,
+        transparent 6px,
+        var(--chalk-line) 6px,
+        var(--chalk-line) 12px
+      );
+      position: relative;
+      transform: rotate(-1.5deg);
+    }
+
+    .chalk-square {
+      position: absolute;
+      top: 50%;
+      width: 9px;
+      height: 9px;
+      transform: translateY(-50%);
+      border: 1px solid rgba(128, 128, 128, 0.45);
+      transition: left 0.12s ease, background-color 0.12s ease;
+    }
+
+    .toggle-btn.off .chalk-square {
+      left: 0;
+      background: var(--toggle-off);
+    }
+
+    .toggle-btn.on .chalk-square {
+      left: 15px;
+      background: var(--toggle-on);
+      border-color: var(--toggle-on);
+    }
+
+    .aisle-badge {
+      font-size: 11px;
+      font-weight: 700;
+      line-height: var(--line-unit);
+      color: var(--accent);
+      min-width: 24px;
+      text-align: center;
+      border-bottom: 1.5px dashed var(--accent);
+    }
+
+    /* Item label: 5 lines/inch pitch, TeX-style hyphenation, max 2 lines + ellipsis */
+    .item-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 13px;
+      line-height: var(--line-unit);
+      overflow-wrap: break-word;
+      word-break: normal;
+      hyphens: auto;
+      -webkit-hyphens: auto;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+
+    .col-left .item-text {
+      text-align: left;
+    }
+
+    .col-right .item-text {
+      text-align: right;
+    }
+
+    .item-row.placeholder .item-text {
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    .item-row.on .item-text {
+      font-weight: 500;
+    }
+
+    .item-row.off .item-text {
+      opacity: 0.72;
+    }
+
+    /* Bottom navigation bar */
+    .bottom-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      min-height: 44px;
+      padding: 2px 8px;
+    }
+
+    .nav-btn {
+      height: 40px;
+      border: none;
+      background: transparent;
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--accent);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nav-btn.disabled {
+      color: var(--muted);
+      opacity: 0.45;
+      pointer-events: none;
+    }
+
+    /* Modals & Overlays */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 12px;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .dialog {
+      width: min(92vw, 340px);
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    }
+
+    .dialog h3 {
+      margin: 0 0 10px;
+      font-size: 15px;
+    }
+
+    .dialog input[type="text"] {
+      width: 100%;
+      font-size: 16px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .char-count {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: right;
+      margin-top: 4px;
+    }
+
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .btn {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn.danger {
+      color: var(--danger);
+      border-color: var(--danger);
+    }
+
+    /* Self-contained opposite-side aisle numpad */
+    .numpad-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      display: flex;
+      align-items: center;
+      pointer-events: auto;
+      background: rgba(0, 0, 0, 0.15);
+    }
+    .numpad-overlay.hidden {
+      display: none;
+    }
+    .numpad-overlay.side-right {
+      justify-content: flex-end;
+      padding-right: 8px;
+    }
+    .numpad-overlay.side-left {
+      justify-content: flex-start;
+      padding-left: 8px;
+    }
+    .numpad {
+      width: 46vw;
+      max-width: 190px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+    .numpad-display {
+      font-size: 18px;
+      font-weight: 700;
+      text-align: center;
+      padding: 6px;
+      margin-bottom: 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      min-height: 34px;
+    }
+    .numpad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .numpad-grid button {
+      height: 38px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .numpad-grid button.np-ok {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* List Selection Mode */
+    .list-mgr-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .list-mgr-name {
+      flex: 1;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+    .list-mgr-actions {
+      display: flex;
+      gap: 4px;
+    }
+    .list-mgr-actions button {
+      padding: 4px 7px;
+      font-size: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .list-mgr-scroll {
+      max-height: 55dvh;
+      overflow-y: auto;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header id="topBar" class="top-bar empty"></header>
+    <div class="sort-bar"><div id="sortBarFill" class="sort-bar-fill"></div></div>
+
+    <main id="listScroll" class="list-scroll">
+      <div class="columns">
+        <div id="colLeft" class="col col-left"></div>
+        <div id="colRight" class="col col-right"></div>
+      </div>
+    </main>
+
+    <nav class="bottom-bar" aria-label="List navigation">
+      <button id="prevListBtn" class="nav-btn" aria-label="Previous list">&lt;</button>
+      <button id="manageListsBtn" class="nav-btn" aria-label="Manage lists">📝</button>
+      <button id="nextListBtn" class="nav-btn" aria-label="Next list">&gt;</button>
+    </nav>
+  </div>
+
+  <!-- Text Input Dialog (Create / Rename item or list) -->
+  <div id="textOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="dialog">
+      <h3 id="textDialogTitle">Edit</h3>
+      <input id="textDialogInput" type="text" autocomplete="off" spellcheck="true" />
+      <div id="charCount" class="char-count">0 / 63</div>
+      <div class="dialog-actions">
+        <button id="textDeleteBtn" class="btn danger hidden" style="margin-right:auto;">Delete</button>
+        <button id="textCancelBtn" class="btn">Cancel</button>
+        <button id="textSaveBtn" class="btn primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Self-contained Aisle Numpad Dialog -->
+  <div id="numpadOverlay" class="numpad-overlay hidden" role="dialog" aria-modal="true">
+    <div class="numpad">
+      <div style="font-size:12px;color:var(--muted);text-align:center;margin-bottom:4px;">Aisle #</div>
+      <div id="numpadDisplay" class="numpad-display"></div>
+      <div class="numpad-grid">
+        <button data-np="1">1</button>
+        <button data-np="2">2</button>
+        <button data-np="3">3</button>
+        <button data-np="4">4</button>
+        <button data-np="5">5</button>
+        <button data-np="6">6</button>
+        <button data-np="7">7</button>
+        <button data-np="8">8</button>
+        <button data-np="9">9</button>
+        <button data-np="CLR">Clr</button>
+        <button data-np="0">0</button>
+        <button data-np="DEL">⌫</button>
+      </div>
+      <div class="dialog-actions" style="justify-content:space-between;margin-top:8px;">
+        <button id="numpadCancelBtn" class="btn">Cancel</button>
+        <button id="numpadOkBtn" class="btn primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- List Selection Mode Modal -->
+  <div id="listsOverlay" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="dialog" style="width:min(94vw, 380px);">
+      <h3 style="display:flex;justify-content:space-between;align-items:center;">
+        <span>Lists (<span id="listCountLabel">1</span>/12)</span>
+        <button id="sortListsBtn" class="btn" style="padding:4px 8px;font-size:12px;">Sort A–Z</button>
+      </h3>
+      <div id="listMgrScroll" class="list-mgr-scroll"></div>
+      <div class="dialog-actions" style="justify-content:space-between;">
+        <button id="newListBtn" class="btn">+ New List</button>
+        <button id="closeListsBtn" class="btn primary">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const MAX_CHARS = 63;
+      const MAX_LISTS = 12;
+      const SORT_COOLDOWN_MS = 3000;
+      const LONG_PRESS_MS = 450;
+      const DB_NAME = "shoplist_pwa_db";
+      const DB_VERSION = 1;
+      const STORE_NAME = "app_state";
+
+      // --- Sanitization (allows emojis, strips control chars & limits to 63 chars) ---
+      function sanitizeText(raw, maxLen = MAX_CHARS) {
+        if (typeof raw !== "string") return "";
+        // Strip zero-width control chars except ZWJ (used in compound emojis)
+        let cleaned = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, " ");
+        cleaned = cleaned.replace(/\s+/g, " ").trimStart();
+        // Truncate by Unicode code points so emojis aren't split mid-surrogate
+        const chars = Array.from(cleaned);
+        if (chars.length > maxLen) {
+          cleaned = chars.slice(0, maxLen).join("");
+        }
+        return cleaned;
+      }
+
+      // --- Storage Adapter (IndexedDB now; ready for Supabase sync wrapper later) ---
+      const StorageAdapter = {
+        dbPromise: null,
+        open() {
+          if (this.dbPromise) return this.dbPromise;
+          this.dbPromise = new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME);
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          return this.dbPromise;
+        },
+        async load() {
+          const db = await this.open();
+          return new Promise((resolve) => {
+            const tx = db.transaction(STORE_NAME, "readonly");
+            const req = tx.objectStore(STORE_NAME).get("state");
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          });
+        },
+        async save(state) {
+          const db = await this.open();
+          return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, "readwrite");
+            tx.objectStore(STORE_NAME).put(state, "state");
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        }
+      };
+
+      // --- App State ---
+      function uid() {
+        return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      }
+
+      let state = {
+        activeListIndex: 0,
+        lists: [
+          {
+            id: uid(),
+            name: "",
+            items: []
+          }
+        ]
+      };
+
+      let sortTimer = null;
+
+      function currentList() {
+        if (!state.lists.length) {
+          state.lists.push({ id: uid(), name: "", items: [] });
+          state.activeListIndex = 0;
+        }
+        state.activeListIndex = Math.max(0, Math.min(state.activeListIndex, state.lists.length - 1));
+        return state.lists[state.activeListIndex];
+      }
+
+      function persist() {
+        StorageAdapter.save(state).catch(() => {});
+      }
+
+      // --- Sorting (3-second cooldown) ---
+      function sortListItems(list) {
+        list.items.sort((a, b) => {
+          // 1. Toggled-on grouped at top
+          if (a.on !== b.on) return a.on ? -1 : 1;
+          // 2. Aisle number (lower at top; items with aisle before without)
+          const aNum = a.aisle !== "" && a.aisle != null ? Number(a.aisle) : Infinity;
+          const bNum = b.aisle !== "" && b.aisle != null ? Number(b.aisle) : Infinity;
+          if (aNum !== bNum) return aNum - bNum;
+          // 3. Alphabetical (a at top)
+          return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+        });
+      }
+
+      function scheduleSort() {
+        const fill = document.getElementById("sortBarFill");
+        fill.classList.remove("active");
+        // Force reflow to restart animation
+        void fill.offsetWidth;
+        fill.classList.add("active");
+
+        if (sortTimer) clearTimeout(sortTimer);
+        sortTimer = setTimeout(() => {
+          sortTimer = null;
+          fill.classList.remove("active");
+          sortListItems(currentList());
+          persist();
+          render();
+        }, SORT_COOLDOWN_MS);
+      }
+
+      // --- Long-press helper (cancels on scroll movement) ---
+      function attachTapAndLongPress(el, { onTap, onLongPress }) {
+        let timer = null;
+        let longPressed = false;
+        let startX = 0;
+        let startY = 0;
+
+        el.addEventListener("pointerdown", (e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          longPressed = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          timer = setTimeout(() => {
+            longPressed = true;
+            if (onLongPress) onLongPress(e);
+          }, LONG_PRESS_MS);
+        });
+
+        const cancel = () => {
+          if (timer) {
+            clearTimeout(timer);
+            timer = null;
+          }
+        };
+
+        el.addEventListener("pointermove", (e) => {
+          if (!timer) return;
+          if (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10) {
+            cancel();
+          }
+        });
+
+        el.addEventListener("pointerup", (e) => {
+          cancel();
+          if (!longPressed && onTap) onTap(e);
+        });
+
+        el.addEventListener("pointercancel", cancel);
+        el.addEventListener("contextmenu", (e) => e.preventDefault());
+      }
+
+      // --- Render ---
+      const topBar = document.getElementById("topBar");
+      const colLeft = document.getElementById("colLeft");
+      const colRight = document.getElementById("colRight");
+      const prevListBtn = document.getElementById("prevListBtn");
+      const nextListBtn = document.getElementById("nextListBtn");
+
+      function render() {
+        const list = currentList();
+
+        // Top bar shows list name if named
+        if (list.name && list.name.trim()) {
+          topBar.textContent = list.name;
+          topBar.classList.remove("empty");
+        } else {
+          topBar.textContent = "";
+          topBar.classList.add("empty");
+        }
+
+        // Angle brackets greyed out if only 1 list
+        const single = state.lists.length <= 1;
+        prevListBtn.classList.toggle("disabled", single);
+        nextListBtn.classList.toggle("disabled", single);
+
+        colLeft.innerHTML = "";
+        colRight.innerHTML = "";
+
+        // Render items balanced across left & right columns
+        const mid = Math.ceil((list.items.length + 1) / 2);
+
+        list.items.forEach((item, idx) => {
+          const side = idx < mid ? "left" : "right";
+          const row = buildItemRow(item, side);
+          (side === "left" ? colLeft : colRight).appendChild(row);
+        });
+
+        // Always append "new item?" placeholder at the bottom
+        const phSide = list.items.length < mid ? "left" : "right";
+        const phRow = buildPlaceholderRow(phSide);
+        (phSide === "left" ? colLeft : colRight).appendChild(phRow);
+      }
+
+      function buildItemRow(item, side) {
+        const row = document.createElement("div");
+        row.className = `item-row ${item.on ? "on" : "off"}`;
+
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = `toggle-btn ${item.on ? "on" : "off"}`;
+        toggleBtn.setAttribute("aria-label", item.on ? "Toggle off" : "Toggle on");
+
+        const hasAisle = item.aisle !== "" && item.aisle != null;
+        if (item.on && hasAisle) {
+          const badge = document.createElement("span");
+          badge.className = "aisle-badge";
+          badge.textContent = String(item.aisle);
+          toggleBtn.appendChild(badge);
+        } else {
+          const track = document.createElement("span");
+          track.className = "chalk-track";
+          const sq = document.createElement("span");
+          sq.className = "chalk-square";
+          track.appendChild(sq);
+          toggleBtn.appendChild(track);
+        }
+
+        attachTapAndLongPress(toggleBtn, {
+          onTap: () => {
+            item.on = !item.on;
+            persist();
+            render();
+            scheduleSort();
+          },
+          onLongPress: () => {
+            // Only open aisle keypad when toggled ON
+            if (item.on) {
+              openNumpad(item, side);
+            }
+          }
+        });
+
+        const textEl = document.createElement("div");
+        textEl.className = "item-text";
+        textEl.textContent = item.name;
+        textEl.title = item.name;
+
+        // Short tap does nothing; long tap renames
+        attachTapAndLongPress(textEl, {
+          onTap: () => {},
+          onLongPress: () => openRenameItemDialog(item)
+        });
+
+        row.appendChild(toggleBtn);
+        row.appendChild(textEl);
+        return row;
+      }
+
+      function buildPlaceholderRow(side) {
+        const row = document.createElement("div");
+        row.className = "item-row placeholder";
+
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "toggle-btn off";
+        toggleBtn.disabled = true; // Disabled until text is entered
+        const track = document.createElement("span");
+        track.className = "chalk-track";
+        const sq = document.createElement("span");
+        sq.className = "chalk-square";
+        track.appendChild(sq);
+        toggleBtn.appendChild(track);
+
+        const textEl = document.createElement("div");
+        textEl.className = "item-text";
+        textEl.textContent = "new item?";
+        textEl.addEventListener("click", () => openNewItemDialog());
+
+        row.appendChild(toggleBtn);
+        row.appendChild(textEl);
+        return row;
+      }
+
+      // --- Text Input Dialog ---
+      const textOverlay = document.getElementById("textOverlay");
+      const textDialogTitle = document.getElementById("textDialogTitle");
+      const textDialogInput = document.getElementById("textDialogInput");
+      const charCount = document.getElementById("charCount");
+      const textSaveBtn = document.getElementById("textSaveBtn");
+      const textCancelBtn = document.getElementById("textCancelBtn");
+      const textDeleteBtn = document.getElementById("textDeleteBtn");
+
+      let textDialogCallback = null;
+      let textDeleteCallback = null;
+
+      function updateCharCount() {
+        const len = Array.from(textDialogInput.value).length;
+        charCount.textContent = `${len} / ${MAX_CHARS}`;
+      }
+
+      textDialogInput.addEventListener("input", () => {
+        const sanitized = sanitizeText(textDialogInput.value, MAX_CHARS);
+        if (sanitized !== textDialogInput.value) {
+          textDialogInput.value = sanitized;
+        }
+        updateCharCount();
+      });
+
+      textDialogInput.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const pasted = (e.clipboardData || window.clipboardData).getData("text");
+        const start = textDialogInput.selectionStart || 0;
+        const end = textDialogInput.selectionEnd || 0;
+        const merged =
+          textDialogInput.value.slice(0, start) +
+          pasted +
+          textDialogInput.value.slice(end);
+        textDialogInput.value = sanitizeText(merged, MAX_CHARS);
+        updateCharCount();
+      });
+
+      function openTextDialog({ title, initial, onSave, onDelete }) {
+        textDialogTitle.textContent = title;
+        textDialogInput.value = sanitizeText(initial || "", MAX_CHARS);
+        updateCharCount();
+        textDialogCallback = onSave;
+        textDeleteCallback = onDelete || null;
+        textDeleteBtn.classList.toggle("hidden", !onDelete);
+        textOverlay.classList.remove("hidden");
+        setTimeout(() => textDialogInput.focus(), 50);
+      }
+
+      function closeTextDialog() {
+        textOverlay.classList.add("hidden");
+        textDialogCallback = null;
+        textDeleteCallback = null;
+      }
+
+      textCancelBtn.addEventListener("click", closeTextDialog);
+      textOverlay.addEventListener("click", (e) => {
+        if (e.target === textOverlay) closeTextDialog();
+      });
+
+      textSaveBtn.addEventListener("click", () => {
+        const val = sanitizeText(textDialogInput.value, MAX_CHARS).trim();
+        if (textDialogCallback) textDialogCallback(val);
+        closeTextDialog();
+      });
+
+      textDeleteBtn.addEventListener("click", () => {
+        if (textDeleteCallback) textDeleteCallback();
+        closeTextDialog();
+      });
+
+      textDialogInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") textSaveBtn.click();
+        if (e.key === "Escape") closeTextDialog();
+      });
+
+      function openNewItemDialog() {
+        openTextDialog({
+          title: "New Item",
+          initial: "",
+          onSave: (val) => {
+            if (!val) return;
+            currentList().items.push({
+              id: uid(),
+              name: val,
+              on: true,
+              aisle: ""
+            });
+            persist();
+            render();
+            scheduleSort();
+          }
+        });
+      }
+
+      function openRenameItemDialog(item) {
+        openTextDialog({
+          title: "Rename Item",
+          initial: item.name,
+          onSave: (val) => {
+            if (!val) return;
+            item.name = val;
+            persist();
+            render();
+            scheduleSort();
+          },
+          onDelete: () => {
+            const list = currentList();
+            list.items = list.items.filter((x) => x.id !== item.id);
+            persist();
+            render();
+          }
+        });
+      }
+
+      // --- Self-contained Opposite-Side Aisle Numpad ---
+      const numpadOverlay = document.getElementById("numpadOverlay");
+      const numpadDisplay = document.getElementById("numpadDisplay");
+      let numpadItem = null;
+      let numpadVal = "";
+
+      function openNumpad(item, itemSide) {
+        numpadItem = item;
+        numpadVal = item.aisle != null ? String(item.aisle) : "";
+        numpadDisplay.textContent = numpadVal || "—";
+        // Opposite side from the item
+        numpadOverlay.classList.remove("side-left", "side-right", "hidden");
+        numpadOverlay.classList.add(itemSide === "left" ? "side-right" : "side-left");
+      }
+
+      function closeNumpad() {
+        numpadOverlay.classList.add("hidden");
+        numpadItem = null;
+      }
+
+      numpadOverlay.addEventListener("click", (e) => {
+        if (e.target === numpadOverlay) closeNumpad();
+      });
+
+      document.querySelectorAll("[data-np]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.getAttribute("data-np");
+          if (key === "CLR") {
+            numpadVal = "";
+          } else if (key === "DEL") {
+            numpadVal = numpadVal.slice(0, -1);
+          } else if (numpadVal.length < 4) {
+            numpadVal += key;
+          }
+          numpadDisplay.textContent = numpadVal || "—";
+        });
+      });
+
+      document.getElementById("numpadCancelBtn").addEventListener("click", closeNumpad);
+      document.getElementById("numpadOkBtn").addEventListener("click", () => {
+        if (numpadItem) {
+          numpadItem.aisle = numpadVal.replace(/^0+(?=\d)/, "");
+          persist();
+          render();
+          scheduleSort();
+        }
+        closeNumpad();
+      });
+
+      // --- Bottom Nav: Prev / Next (wrap-around) ---
+      prevListBtn.addEventListener("click", () => {
+        if (state.lists.length <= 1) return;
+        state.activeListIndex =
+          (state.activeListIndex - 1 + state.lists.length) % state.lists.length;
+        persist();
+        render();
+      });
+
+      nextListBtn.addEventListener("click", () => {
+        if (state.lists.length <= 1) return;
+        state.activeListIndex = (state.activeListIndex + 1) % state.lists.length;
+        persist();
+        render();
+      });
+
+      // --- List Selection Mode ---
+      const listsOverlay = document.getElementById("listsOverlay");
+      const listMgrScroll = document.getElementById("listMgrScroll");
+      const listCountLabel = document.getElementById("listCountLabel");
+      const newListBtn = document.getElementById("newListBtn");
+
+      function renderListManager() {
+        listCountLabel.textContent = String(state.lists.length);
+        newListBtn.disabled = state.lists.length >= MAX_LISTS;
+        listMgrScroll.innerHTML = "";
+
+        state.lists.forEach((list, idx) => {
+          const row = document.createElement("div");
+          row.className = "list-mgr-item";
+
+          const nameEl = document.createElement("div");
+          nameEl.className = "list-mgr-name";
+          nameEl.textContent =
+            (idx === state.activeListIndex ? "● " : "") +
+            (list.name && list.name.trim() ? list.name : `List ${idx + 1}`);
+          nameEl.addEventListener("click", () => {
+            state.activeListIndex = idx;
+            persist();
+            render();
+            listsOverlay.classList.add("hidden");
+          });
+
+          const actions = document.createElement("div");
+          actions.className = "list-mgr-actions";
+
+          const renBtn = document.createElement("button");
+          renBtn.textContent = "Rename";
+          renBtn.addEventListener("click", () => {
+            openTextDialog({
+              title: "Rename List",
+              initial: list.name || "",
+              onSave: (val) => {
+                list.name = val;
+                persist();
+                render();
+                renderListManager();
+              }
+            });
+          });
+          actions.appendChild(renBtn);
+
+          if (state.lists.length < MAX_LISTS) {
+            const dupBtn = document.createElement("button");
+            dupBtn.textContent = "Dup";
+            dupBtn.addEventListener("click", () => {
+              state.lists.push({
+                id: uid(),
+                name: list.name ? sanitizeText(list.name + " copy", MAX_CHARS) : "",
+                items: list.items.map((it) => ({ ...it, id: uid() }))
+              });
+              persist();
+              render();
+              renderListManager();
+            });
+            actions.appendChild(dupBtn);
+          }
+
+          if (state.lists.length > 1) {
+            const delBtn = document.createElement("button");
+            delBtn.textContent = "Del";
+            delBtn.style.color = "var(--danger)";
+            delBtn.addEventListener("click", () => {
+              state.lists.splice(idx, 1);
+              if (state.activeListIndex >= state.lists.length) {
+                state.activeListIndex = state.lists.length - 1;
+              }
+              persist();
+              render();
+              renderListManager();
+            });
+            actions.appendChild(delBtn);
+          }
+
+          row.appendChild(nameEl);
+          row.appendChild(actions);
+          listMgrScroll.appendChild(row);
+        });
+      }
+
+      document.getElementById("manageListsBtn").addEventListener("click", () => {
+        renderListManager();
+        listsOverlay.classList.remove("hidden");
+      });
+
+      document.getElementById("closeListsBtn").addEventListener("click", () => {
+        listsOverlay.classList.add("hidden");
+      });
+
+      document.getElementById("sortListsBtn").addEventListener("click", () => {
+        const activeId = currentList().id;
+        state.lists.sort((a, b) =>
+          (a.name || "zzzz").localeCompare(b.name || "zzzz", undefined, { sensitivity: "base" })
+        );
+        state.activeListIndex = Math.max(0, state.lists.findIndex((l) => l.id === activeId));
+        persist();
+        render();
+        renderListManager();
+      });
+
+      newListBtn.addEventListener("click", () => {
+        if (state.lists.length >= MAX_LISTS) return;
+        state.lists.push({ id: uid(), name: "", items: [] });
+        state.activeListIndex = state.lists.length - 1;
+        persist();
+        render();
+        renderListManager();
+      });
+
+      // --- Init & Service Worker ---
+      StorageAdapter.load().then((saved) => {
+        if (saved && Array.isArray(saved.lists) && saved.lists.length > 0) {
+          state = saved;
+        }
+        render();
+      });
+
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
