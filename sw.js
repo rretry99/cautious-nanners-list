@@ -1,9 +1,10 @@
-const CACHE_NAME = "shoplist-v3"; // bumped from v1
+const CACHE_NAME = "shoplist-v3.01"; // bumped from v1
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./fonts/"
+  "./fonts/crayon.ttf"
 ];
 
 self.addEventListener("install", (event) => {
